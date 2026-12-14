@@ -3,7 +3,7 @@
 
 import { request } from "./api.js";
 import { addDays, formatRangeTitle, formatTime, monthMatrix, startOfDay, visibleRange } from "./model.js";
-import { renderMonth } from "./views.js";
+import { renderMonth, renderWeek } from "./views.js";
 
 const state = {
   view: "week",
@@ -52,6 +52,15 @@ function eventButton(event) {
 function openEvent(event) {
   // The detail panel arrives with the editor split; until then a click edits the event.
   openEditor(event);
+}
+
+function openEventAt(day, minutes) {
+  const start = new Date(day);
+  start.setHours(0, minutes, 0, 0);
+  const end = new Date(start.getTime() + 60 * 60000);
+  openEditor(null);
+  byId("start_at").value = localInputValue(start.toISOString());
+  byId("end_at").value = localInputValue(end.toISOString());
 }
 
 function renderLoading() {
@@ -106,6 +115,25 @@ function render() {
       onMore: (day) => {
         state.anchor = day;
         setView("day");
+      },
+    });
+    return;
+  }
+  if (state.view === "week" || state.view === "day") {
+    const { start } = visibleRange(state.view, state.anchor);
+    const days = Array.from({ length: state.view === "week" ? 7 : 1 }, (_, index) =>
+      addDays(start, index),
+    );
+    renderWeek(container, {
+      days,
+      events: state.events,
+      now: new Date(),
+      selected: state.anchor,
+      onOpenEvent: openEvent,
+      onCreateAt: openEventAt,
+      onSelectDay: (day) => {
+        state.anchor = day;
+        render();
       },
     });
     return;
@@ -338,13 +366,20 @@ for (const button of document.querySelectorAll("[data-view]")) {
   button.addEventListener("click", () => setView(button.dataset.view));
 }
 byId("previous").addEventListener("click", () => {
-  const step = state.view === "day" ? -1 : state.view === "month" ? -31 : -7;
-  state.anchor = addDays(state.anchor, step);
+  if (state.view === "month") {
+    // A month is not 31 days: move to the first of the neighbouring month.
+    state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() - 1, 1);
+  } else {
+    state.anchor = addDays(state.anchor, state.view === "day" ? -1 : -7);
+  }
   load();
 });
 byId("next").addEventListener("click", () => {
-  const step = state.view === "day" ? 1 : state.view === "month" ? 31 : 7;
-  state.anchor = addDays(state.anchor, step);
+  if (state.view === "month") {
+    state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + 1, 1);
+  } else {
+    state.anchor = addDays(state.anchor, state.view === "day" ? 1 : 7);
+  }
   load();
 });
 byId("today").addEventListener("click", () => {

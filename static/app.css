@@ -394,7 +394,7 @@ main { padding: 1rem 0; }
 .week-event b { display: block; font-family: var(--font-mono); font-weight: 500; font-size: 0.625rem; color: var(--muted); }
 .week__now {
   position: absolute;
-  left: 3rem; right: 0;
+  left: 0; right: 0;
   height: 0;
   border-top: 1px solid var(--ink);
   pointer-events: none;
@@ -559,4 +559,8 @@ a:hover { color: var(--muted); }
   }
   .week__daystrip button { padding: 0.25rem; font-family: var(--font-mono); font-size: var(--micro); }
   .week__daystrip button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .week__head-cell:not(.week__head-cell--selected),
+  .week__allday-cell:not(.week__allday-cell--selected),
+  .week__day:not(.week__day--selected) { display: none; }
+  .week__head, .week__allday, .week__grid { --columns: 1; }
 }
