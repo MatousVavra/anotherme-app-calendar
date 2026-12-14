@@ -1,0 +1,1 @@
+"""AnotherMe Calendar application package."""

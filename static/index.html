@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AnotherMe Calendar</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Calendar</h1>
+      <nav aria-label="Calendar views" class="views">
+        <button type="button" data-view="day" aria-pressed="false">Day</button>
+        <button type="button" data-view="week" aria-pressed="true">Week</button>
+        <button type="button" data-view="month" aria-pressed="false">Month</button>
+        <button type="button" data-view="agenda" aria-pressed="false">Agenda</button>
+      </nav>
+      <form id="search-form" role="search" class="search">
+        <label for="search">Search</label>
+        <input id="search" name="q" type="search" autocomplete="off" />
+        <button type="submit">Search</button>
+      </form>
+      <div class="toolbar">
+        <button type="button" id="previous" aria-label="Previous period">&larr;</button>
+        <button type="button" id="today">Today</button>
+        <button type="button" id="next" aria-label="Next period">&rarr;</button>
+        <button type="button" id="new-event" class="primary">New event</button>
+      </div>
+    </header>
+
+    <main>
+      <p id="status" role="status" aria-live="polite"></p>
+      <section id="view" aria-label="Events" aria-live="polite"></section>
+    </main>
+
+    <dialog id="editor" aria-labelledby="editor-title">
+      <form id="event-form">
+        <h2 id="editor-title">Event</h2>
+        <input type="hidden" id="event-id" />
+
+        <label for="title">Title</label>
+        <input id="title" name="title" required maxlength="500" />
+
+        <label for="description">Description</label>
+        <textarea id="description" name="description" rows="2"></textarea>
+
+        <label for="location">Location</label>
+        <input id="location" name="location" maxlength="1000" />
+
+        <div class="row">
+          <div>
+            <label for="start_at">Starts</label>
+            <input id="start_at" name="start_at" type="datetime-local" required />
+          </div>
+          <div>
+            <label for="end_at">Ends</label>
+            <input id="end_at" name="end_at" type="datetime-local" required />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="timezone">Time zone</label>
+            <input id="timezone" name="timezone" value="UTC" />
+          </div>
+          <div>
+            <label for="all_day">All day</label>
+            <input id="all_day" type="checkbox" />
+          </div>
+          <div>
+            <label for="status">Status</label>
+            <select id="status" name="status">
+              <option value="confirmed">Confirmed</option>
+              <option value="tentative">Tentative</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+          <div>
+            <label for="importance">Importance (1-5)</label>
+            <input id="importance" name="importance" type="number" min="1" max="5" value="3" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="timing">Timing</label>
+            <select id="timing" name="timing">
+              <option value="fixed">Fixed</option>
+              <option value="limited">Limited</option>
+              <option value="flexible">Flexible</option>
+            </select>
+          </div>
+          <div>
+            <label for="hard_deadline_at">Hard deadline</label>
+            <input id="hard_deadline_at" name="hard_deadline_at" type="datetime-local" />
+          </div>
+          <div>
+            <label for="reschedulable">Reschedulable</label>
+            <input id="reschedulable" name="reschedulable" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="rrule">Recurrence (RRULE)</label>
+            <input id="rrule" name="rrule" placeholder="FREQ=WEEKLY;COUNT=10" />
+          </div>
+          <div>
+            <label for="reminders">Reminders (minutes, comma separated)</label>
+            <input id="reminders" name="reminders" placeholder="10, 60" />
+          </div>
+        </div>
+
+        <label for="scheduling_notes">Scheduling notes</label>
+        <input id="scheduling_notes" name="scheduling_notes" />
+
+        <fieldset>
+          <legend>Source</legend>
+          <div class="row">
+            <div>
+              <label for="source_app">App id</label>
+              <input id="source_app" placeholder="io.anotherme.diary" />
+            </div>
+            <div>
+              <label for="source_record">Record id</label>
+              <input id="source_record" />
+            </div>
+            <div>
+              <label for="source_label">Label</label>
+              <input id="source_label" />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>People</legend>
+          <div class="row">
+            <div>
+              <label for="person_name">Name</label>
+              <input id="person_name" />
+            </div>
+            <div>
+              <label for="person_contact">Contact id</label>
+              <input id="person_contact" />
+            </div>
+          </div>
+        </fieldset>
+
+        <section id="consequences" hidden aria-live="assertive">
+          <h3>This move has consequences</h3>
+          <ul id="consequence-list"></ul>
+          <button type="button" id="confirm-reschedule">Move anyway</button>
+        </section>
+
+        <menu class="actions">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" id="cancel-event">Cancel event</button>
+          <button type="button" id="close-editor">Close</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <section id="transfer" aria-labelledby="transfer-title">
+      <h2 id="transfer-title">Import / export</h2>
+      <p>
+        <a href="api/v1/export.json" download>Export JSON</a>
+        <a href="api/v1/export.ics" download>Export iCalendar</a>
+      </p>
+      <form id="import-form">
+        <label for="import-file">Import a .json or .ics file</label>
+        <input id="import-file" type="file" accept=".json,.ics,application/json,text/calendar" />
+        <button type="submit">Import</button>
+      </form>
+    </section>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
