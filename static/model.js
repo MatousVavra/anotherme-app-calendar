@@ -38,6 +38,80 @@ export function visibleRange(view, anchor) {
   return { start: day, end: addDays(day, 30) };
 }
 
+export const HOUR_HEIGHT = 44
+export const MIN_EVENT_HEIGHT = 20
+
+export function clipToDay(event, dayStart) {
+  if (event.all_day) return null
+  const day = startOfDay(dayStart);
+  const dayEnd = addDays(day, 1);
+  const start = new Date(event.start_at).getTime();
+  const end = new Date(event.end_at).getTime();
+  const clippedStart = Math.max(start, day.getTime());
+  const clippedEnd = Math.min(end, dayEnd.getTime());
+  if (clippedEnd <= clippedStart) return null;
+  // shortcut: a DST day is 23 or 25 hours but the grid is 24; minutes are clamped to it.
+  return {
+    start: Math.min((clippedStart - day.getTime()) / 60000, 1440),
+    end: Math.min((clippedEnd - day.getTime()) / 60000, 1440),
+  };
+}
+
+export function layoutDay(events, dayStart) {
+  const clipped = events
+    .map((event) => ({ event, span: clipToDay(event, dayStart) }))
+    .filter((item) => item.span !== null)
+    .sort((a, b) => a.span.start - b.span.start || b.span.end - a.span.end);
+  const positioned = [];
+  let cluster = [];
+  let clusterEnd = -Infinity;
+  const flush = () => {
+    const columnEnds = [];
+    const placed = cluster.map((item) => {
+      let column = columnEnds.findIndex((end) => end <= item.span.start);
+      if (column === -1) {
+        column = columnEnds.length;
+        columnEnds.push(item.span.end);
+      } else {
+        columnEnds[column] = item.span.end;
+      }
+      return { ...item, column };
+    });
+    for (const item of placed) {
+      positioned.push({
+        event: item.event,
+        top: (item.span.start / 60) * HOUR_HEIGHT,
+        height: Math.max(((item.span.end - item.span.start) / 60) * HOUR_HEIGHT, MIN_EVENT_HEIGHT),
+        column: item.column,
+        columns: columnEnds.length,
+      });
+    }
+    cluster = [];
+    clusterEnd = -Infinity;
+  };
+  for (const item of clipped) {
+    if (cluster.length > 0 && item.span.start >= clusterEnd) flush();
+    cluster.push(item);
+    clusterEnd = Math.max(clusterEnd, item.span.end);
+  }
+  if (cluster.length > 0) flush();
+  return positioned;
+}
+
+export function groupByDay(events) {
+  const groups = new Map();
+  for (const event of events) {
+    const end = new Date(event.end_at);
+    // An event belongs to every day it touches; the end instant is exclusive.
+    for (let cursor = startOfDay(event.start_at); cursor < end; cursor = addDays(cursor, 1)) {
+      const key = cursor.toDateString();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(event);
+    }
+  }
+  return groups;
+}
+
 function pad(value) {
   return String(value).padStart(2, "0");
 }

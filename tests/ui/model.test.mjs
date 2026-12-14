@@ -2,15 +2,24 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  HOUR_HEIGHT,
+  MIN_EVENT_HEIGHT,
   addDays,
+  clipToDay,
   formatClock,
   formatRangeTitle,
   formatTime,
+  groupByDay,
+  layoutDay,
   monthMatrix,
   startOfDay,
   startOfWeek,
   visibleRange,
 } from '../../static/model.js'
+
+const event = (id, start, end, allDay = false) => ({
+  id, start_at: start, end_at: end, all_day: allDay, title: id, status: 'confirmed', importance: 3,
+})
 
 test('a week starts on Monday', () => {
   assert.equal(startOfWeek(new Date(2026, 11, 13)).toDateString(), new Date(2026, 11, 7).toDateString())
@@ -49,4 +58,46 @@ test('range titles name the period', () => {
   assert.equal(formatRangeTitle('week', new Date(2026, 11, 14), 'en-US'), '14 – 20 Dec 2026')
   assert.equal(formatRangeTitle('week', new Date(2026, 11, 30), 'en-US'), '28 Dec 2026 – 3 Jan 2027')
   assert.equal(formatRangeTitle('day', new Date(2026, 11, 14), 'en-US'), 'Mon 14 Dec 2026')
+})
+
+test('an event is clipped to each day it touches', () => {
+  const day = new Date(2026, 11, 14)
+  const midnight = event('night', '2026-12-14T23:00:00', '2026-12-15T01:00:00')
+  assert.deepEqual(clipToDay(midnight, day), { start: 23 * 60, end: 24 * 60 })
+  assert.deepEqual(clipToDay(midnight, addDays(day, 1)), { start: 0, end: 60 })
+  assert.equal(clipToDay(midnight, addDays(day, 2)), null)
+})
+
+test('overlapping events share columns per cluster, non-overlapping ones do not', () => {
+  const day = new Date(2026, 11, 14)
+  const events = [
+    event('a', '2026-12-14T09:00:00', '2026-12-14T11:00:00'),
+    event('b', '2026-12-14T09:30:00', '2026-12-14T10:00:00'),
+    event('c', '2026-12-14T10:00:00', '2026-12-14T12:00:00'),
+    event('d', '2026-12-14T14:00:00', '2026-12-14T15:00:00'),
+  ]
+  const placed = layoutDay(events, day)
+  const byId = Object.fromEntries(placed.map((item) => [item.event.id, item]))
+  assert.equal(byId.a.columns, 2)
+  assert.equal(byId.b.columns, 2)
+  assert.equal(byId.c.columns, 2)
+  assert.equal(byId.d.columns, 1)
+  assert.notEqual(byId.a.column, byId.b.column)
+  assert.equal(byId.a.top, 9 * HOUR_HEIGHT)
+  assert.equal(byId.a.height, 2 * HOUR_HEIGHT)
+})
+
+test('a short event keeps a readable minimum height', () => {
+  const day = new Date(2026, 11, 14)
+  const [placed] = layoutDay([event('tiny', '2026-12-14T09:00:00', '2026-12-14T09:05:00')], day)
+  assert.equal(placed.height, MIN_EVENT_HEIGHT)
+})
+
+test('events are grouped by every day they touch', () => {
+  const groups = groupByDay([
+    event('one', '2026-12-14T09:00:00', '2026-12-14T10:00:00'),
+    event('long', '2026-12-14T23:00:00', '2026-12-15T01:00:00'),
+  ])
+  assert.equal(groups.get(new Date(2026, 11, 14).toDateString()).length, 2)
+  assert.equal(groups.get(new Date(2026, 11, 15).toDateString()).length, 1)
 })
