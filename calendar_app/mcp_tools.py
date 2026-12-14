@@ -54,7 +54,7 @@ def create_calendar_mcp(service: CalendarService) -> FastMCP:
 
     @tool(mcp, read_only=True)
     async def calendar_agenda(start: datetime, end: datetime) -> str:
-        """List calendar occurrences between two RFC 3339 instants."""
+        """List calendar occurrences between two RFC 3339 instants (at most 370 days apart)."""
         return _dump(await service.list_events(start=start, end=end, limit=200))
 
     @tool(mcp, read_only=True)

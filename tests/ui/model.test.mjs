@@ -12,6 +12,7 @@ import {
   groupByDay,
   layoutDay,
   monthMatrix,
+  nextSaveStep,
   startOfDay,
   startOfWeek,
   visibleRange,
@@ -100,4 +101,14 @@ test('events are grouped by every day they touch', () => {
   ])
   assert.equal(groups.get(new Date(2026, 11, 14).toDateString()).length, 2)
   assert.equal(groups.get(new Date(2026, 11, 15).toDateString()).length, 1)
+})
+
+test('the save step never moves an event before consent and never drops a move', () => {
+  const step = (changes) =>
+    nextSaveStep({ isNew: false, pendingMove: false, timeChanged: false, requiresConfirmation: false, ...changes })
+  assert.equal(step({ isNew: true }), 'create')
+  assert.equal(step({ pendingMove: true }), 'confirm')
+  assert.equal(step({ timeChanged: true, requiresConfirmation: true }), 'preview')
+  assert.equal(step({ timeChanged: true }), 'move')
+  assert.equal(step({}), 'patch')
 })
