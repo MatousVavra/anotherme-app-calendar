@@ -2,18 +2,8 @@
    Every untrusted string is set with textContent, never innerHTML. */
 "use strict";
 
+import { element } from "./dom.js";
 import { HOUR_HEIGHT, formatClock, groupByDay, layoutDay } from "./model.js";
-
-function element(tag, attributes = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    if (name === "text") node.textContent = value;
-    else if (name === "class") node.className = value;
-    else node.setAttribute(name, value);
-  }
-  for (const child of children) node.append(child);
-  return node;
-}
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

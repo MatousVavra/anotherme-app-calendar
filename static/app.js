@@ -2,6 +2,8 @@
 "use strict";
 
 import { request } from "./api.js";
+import { byId, element } from "./dom.js";
+import { closeEditor, editorPayload, openEditor, openEditorAt, showDetail } from "./editor.js";
 import { addDays, formatRangeTitle, formatTime, monthMatrix, startOfDay, visibleRange } from "./model.js";
 import { renderAgenda, renderMonth, renderWeek } from "./views.js";
 
@@ -15,19 +17,6 @@ const state = {
   agendaOffset: 0,
   pendingMove: null,
 };
-
-const byId = (id) => document.getElementById(id);
-
-function element(tag, attributes = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    if (name === "text") node.textContent = value;
-    else if (name === "class") node.className = value;
-    else node.setAttribute(name, value);
-  }
-  for (const child of children) node.append(child);
-  return node;
-}
 
 function setStatus(message) {
   byId("status").textContent = message || "";
@@ -47,22 +36,35 @@ function eventButton(event) {
   if (event.status !== "confirmed") {
     button.append(element("span", { class: "event-status", text: event.status }));
   }
-  button.addEventListener("click", () => openEditor(event));
+  button.addEventListener("click", () => openEvent(event));
   return button;
 }
 
 function openEvent(event) {
-  // The detail panel arrives with the editor split; until then a click edits the event.
-  openEditor(event);
+  showDetail(event, { onEdit: openEditorFor, onCancel: cancelFromDetail, onClose: () => {} });
 }
 
-function openEventAt(day, minutes) {
-  const start = new Date(day);
-  start.setHours(0, minutes, 0, 0);
-  const end = new Date(start.getTime() + 60 * 60000);
-  openEditor(null);
-  byId("start_at").value = localInputValue(start.toISOString());
-  byId("end_at").value = localInputValue(end.toISOString());
+function openEditorFor(event, defaults = {}) {
+  // The pending reschedule confirmation belongs to the form being opened, not to the last one.
+  state.pendingMove = null;
+  openEditor(event, defaults);
+}
+
+function createAt(day, minutes) {
+  state.pendingMove = null;
+  openEditorAt(day, minutes);
+}
+
+async function cancelFromDetail(event) {
+  if (!window.confirm(`Cancel "${event.title}"? It stays in history.`)) return;
+  try {
+    await request(`api/v1/events/${event.id}`, { method: "DELETE" });
+    setStatus("Event cancelled (kept in history).");
+    await load();
+    openEvent({ ...event, status: "cancelled" });
+  } catch (error) {
+    setStatus(error.message);
+  }
 }
 
 function renderLoading() {
@@ -79,7 +81,7 @@ function renderError(message) {
 
 function renderEmpty() {
   const create = element("button", { type: "button", class: "button button--primary", text: "New event" });
-  create.addEventListener("click", () => openEditor(null));
+  create.addEventListener("click", () => openEditorFor(null));
   byId("view").replaceChildren(
     element("div", { class: "empty" }, [element("p", { text: "Nothing here yet." }), create]),
   );
@@ -132,7 +134,7 @@ function render() {
       now: new Date(),
       selected: state.anchor,
       onOpenEvent: openEvent,
-      onCreateAt: openEventAt,
+      onCreateAt: createAt,
       onSelectDay: (day) => {
         state.anchor = day;
         render();
@@ -203,103 +205,6 @@ function setView(view) {
   load();
 }
 
-function localInputValue(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
-
-function isoFromInput(value) {
-  return value ? new Date(value).toISOString() : "";
-}
-
-function fillEditor(event) {
-  const fields = {
-    "event-id": event ? event.id : "",
-    title: event ? event.title : "",
-    description: event ? event.description : "",
-    location: event ? event.location : "",
-    start_at: localInputValue(event ? event.start_at : new Date().toISOString()),
-    end_at: localInputValue(
-      event ? event.end_at : new Date(Date.now() + 3600000).toISOString(),
-    ),
-    all_day: event ? event.all_day : false,
-    timezone: event ? event.timezone : "UTC",
-    status: event ? event.status : "confirmed",
-    importance: event ? String(event.importance) : "3",
-    timing: event ? event.timing : "fixed",
-    hard_deadline_at: localInputValue(event ? event.hard_deadline_at : ""),
-    rrule: event && event.rrule ? event.rrule : "",
-    reminders: event ? (event.reminders || []).join(", ") : "",
-    scheduling_notes: event ? event.scheduling_notes : "",
-    source_app: event && event.related_sources[0] ? event.related_sources[0].app_id : "",
-    source_record: event && event.related_sources[0] ? event.related_sources[0].record_id : "",
-    source_label: event && event.related_sources[0] ? event.related_sources[0].label || "" : "",
-    person_name: event && event.related_people[0] ? event.related_people[0].name : "",
-    person_contact: event && event.related_people[0] ? event.related_people[0].contact_id || "" : "",
-  };
-  for (const [id, value] of Object.entries(fields)) byId(id).value = value;
-  byId("reschedulable").checked = event ? event.reschedulable : true;
-  byId("all_day").checked = event ? event.all_day : false;
-  byId("cancel-event").hidden = !event;
-  byId("consequences").hidden = true;
-  byId("consequence-list").replaceChildren();
-  state.pendingMove = null;
-}
-
-function openEditor(event) {
-  fillEditor(event);
-  byId("editor-title").textContent = event ? "Edit event" : "New event";
-  byId("editor").showModal();
-}
-
-function editorPayload() {
-  const reminders = byId("reminders")
-    .value.split(",")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map(Number);
-  const sources = byId("source_app").value
-    ? [
-        {
-          app_id: byId("source_app").value,
-          record_id: byId("source_record").value || "unknown",
-          label: byId("source_label").value || null,
-        },
-      ]
-    : [];
-  const people = byId("person_name").value
-    ? [
-        {
-          name: byId("person_name").value,
-          contact_id: byId("person_contact").value || null,
-        },
-      ]
-    : [];
-  return {
-    title: byId("title").value,
-    description: byId("description").value,
-    location: byId("location").value,
-    start_at: isoFromInput(byId("start_at").value),
-    end_at: isoFromInput(byId("end_at").value),
-    all_day: byId("all_day").checked,
-    timezone: byId("timezone").value || "UTC",
-    status: byId("status").value,
-    reminders,
-    importance: Number(byId("importance").value || 3),
-    hard_deadline_at: byId("hard_deadline_at").value
-      ? isoFromInput(byId("hard_deadline_at").value)
-      : null,
-    timing: byId("timing").value,
-    reschedulable: byId("reschedulable").checked,
-    scheduling_notes: byId("scheduling_notes").value,
-    rrule: byId("rrule").value || null,
-    related_sources: sources,
-    related_people: people,
-  };
-}
-
 async function save(event) {
   event.preventDefault();
   const payload = editorPayload();
@@ -346,7 +251,7 @@ async function save(event) {
         body: JSON.stringify(fields),
       });
     }
-    byId("editor").close();
+    closeEditor();
     setStatus("Saved.");
     await load();
   } catch (error) {
@@ -359,7 +264,7 @@ async function cancelEvent() {
   if (!id) return;
   try {
     await request(`api/v1/events/${id}`, { method: "DELETE" });
-    byId("editor").close();
+    closeEditor();
     setStatus("Event cancelled (kept in history).");
     await load();
   } catch (error) {
@@ -416,7 +321,7 @@ byId("today").addEventListener("click", () => {
   state.anchor = new Date();
   load();
 });
-byId("new-event").addEventListener("click", () => openEditor(null));
+byId("new-event").addEventListener("click", () => openEditorFor(null));
 byId("close-editor").addEventListener("click", () => byId("editor").close());
 byId("cancel-event").addEventListener("click", cancelEvent);
 byId("event-form").addEventListener("submit", save);
