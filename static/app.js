@@ -3,7 +3,7 @@
 
 import { request } from "./api.js";
 import { addDays, formatRangeTitle, formatTime, monthMatrix, startOfDay, visibleRange } from "./model.js";
-import { renderMonth, renderWeek } from "./views.js";
+import { renderAgenda, renderMonth, renderWeek } from "./views.js";
 
 const state = {
   view: "week",
@@ -11,6 +11,8 @@ const state = {
   query: "",
   events: [],
   total: 0,
+  includeCancelled: false,
+  agendaOffset: 0,
   pendingMove: null,
 };
 
@@ -138,6 +140,28 @@ function render() {
     });
     return;
   }
+  if (state.view === "agenda") {
+    if (state.events.length === 0) {
+      renderEmpty();
+      return;
+    }
+    renderAgenda(container, {
+      events: state.events,
+      total: state.total,
+      includeCancelled: state.includeCancelled,
+      onOpenEvent: openEvent,
+      onToggleCancelled: (checked) => {
+        state.includeCancelled = checked;
+        state.agendaOffset = 0;
+        load();
+      },
+      onShowMore: () => {
+        state.agendaOffset += 200;
+        load({ append: true });
+      },
+    });
+    return;
+  }
   if (state.events.length === 0) {
     renderEmpty();
     return;
@@ -145,18 +169,22 @@ function render() {
   renderList(container);
 }
 
-async function load() {
-  const { start, end } = visibleRange(state.view, state.anchor);
-  const params = new URLSearchParams({
-    start: start.toISOString(),
-    end: end.toISOString(),
-    limit: "200",
-  });
-  if (state.query) params.set("q", state.query);
-  renderLoading();
+async function load({ append = false } = {}) {
+  const params = new URLSearchParams({ limit: "200" });
+  if (state.view === "agenda" && state.query) {
+    // A search is not bound to the visible range: it pages through every match.
+    params.set("q", state.query);
+    params.set("offset", String(state.agendaOffset));
+  } else {
+    const { start, end } = visibleRange(state.view, state.anchor);
+    params.set("start", start.toISOString());
+    params.set("end", end.toISOString());
+  }
+  if (state.view === "agenda" && state.includeCancelled) params.set("include_cancelled", "true");
+  if (!append) renderLoading();
   try {
     const body = await request(`api/v1/events?${params}`);
-    state.events = body.items;
+    state.events = append ? [...state.events, ...body.items] : body.items;
     state.total = body.total;
     setStatus(`${body.total} event(s)`);
     render();
@@ -168,6 +196,7 @@ async function load() {
 
 function setView(view) {
   state.view = view;
+  state.agendaOffset = 0;
   for (const button of document.querySelectorAll("[data-view]")) {
     button.setAttribute("aria-pressed", String(button.dataset.view === view));
   }
@@ -360,7 +389,8 @@ async function importFile(event) {
 byId("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
   state.query = byId("search").value;
-  load();
+  // The agenda carries results across all dates; setView resets the page offset.
+  setView("agenda");
 });
 for (const button of document.querySelectorAll("[data-view]")) {
   button.addEventListener("click", () => setView(button.dataset.view));

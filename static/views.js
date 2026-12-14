@@ -189,3 +189,44 @@ export function renderWeek(container, { days, events, now, selected, onOpenEvent
   container.replaceChildren(week);
   scroll.scrollTop = 7 * HOUR_HEIGHT;
 }
+
+export function renderAgenda(container, { events, total, includeCancelled, onOpenEvent, onToggleCancelled, onShowMore }) {
+  const tools = element("div", { class: "agenda__tools" });
+  const check = element("input", { type: "checkbox", id: "show-cancelled" });
+  check.checked = includeCancelled;
+  check.addEventListener("change", () => onToggleCancelled(check.checked));
+  tools.append(check, element("label", { for: "show-cancelled", text: "Show cancelled" }));
+  if (events.length < total) {
+    const more = element("button", {
+      type: "button",
+      class: "button button--quiet",
+      text: `Load more (${events.length} of ${total})`,
+    });
+    more.addEventListener("click", onShowMore);
+    tools.append(more);
+  }
+  container.append(tools);
+
+  for (const [day, dayEvents] of groupByDay(events)) {
+    const section = element("section", { class: "agenda__day" });
+    section.append(element("h2", { text: new Date(day).toDateString() }));
+    for (const event of dayEvents) {
+      const classes = ["agenda__row"];
+      if (event.status === "cancelled") classes.push("agenda__row--cancelled");
+      const row = element("button", { type: "button", class: classes.join(" ") });
+      const meta = [
+        event.importance >= 4 ? `!${event.importance}` : "",
+        event.status !== "confirmed" ? event.status : "",
+        event.location || "",
+      ].filter(Boolean);
+      row.append(
+        element("span", { class: "agenda__time", text: event.all_day ? "All day" : formatClock(event.start_at) }),
+        element("span", { class: "agenda__title", text: event.title }),
+        element("span", { class: "agenda__meta", text: meta.join(" · ") }),
+      );
+      row.addEventListener("click", () => onOpenEvent(event));
+      section.append(row);
+    }
+    container.append(section);
+  }
+}
