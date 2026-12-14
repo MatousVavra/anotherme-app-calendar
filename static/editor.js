@@ -190,6 +190,10 @@ export function showDetail(event, { onEdit, onCancel, onClose }) {
   actions.append(close);
   panel.replaceChildren(element("h2", { id: "detail-title", text: event.title }), dl, actions);
   panel.hidden = false;
+  // The panel may sit below the fold (a phone month grid is tall): bring it into view.
+  panel.tabIndex = -1;
+  panel.focus({ preventScroll: true });
+  panel.scrollIntoView({ block: "nearest" });
 }
 
 // The editor's own controls. Module scripts run after parsing, so the shell exists here.

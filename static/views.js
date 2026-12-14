@@ -108,7 +108,7 @@ export function renderWeek(container, { days, events, now, selected, onOpenEvent
   week.append(strip);
 
   const head = element("div", { class: "week__head" });
-  head.append(element("div", { class: "week__head-cell" }));
+  head.append(element("div", { class: "week__head-gutter" }));
   for (const day of days) {
     const classes = ["week__head-cell"];
     if (sameDay(day, now)) classes.push("week__head-cell--today");

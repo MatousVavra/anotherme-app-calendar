@@ -4,7 +4,7 @@
 import { request } from "./api.js";
 import { byId, element } from "./dom.js";
 import { closeEditor, editorPayload, openEditor, openEditorAt, showDetail } from "./editor.js";
-import { addDays, formatRangeTitle, formatTime, monthMatrix, startOfDay, visibleRange } from "./model.js";
+import { addDays, formatRangeTitle, formatTime, monthMatrix, nextSaveStep, startOfDay, visibleRange } from "./model.js";
 import { renderAgenda, renderMonth, renderWeek } from "./views.js";
 
 const state = {
@@ -15,6 +15,7 @@ const state = {
   total: 0,
   includeCancelled: false,
   agendaOffset: 0,
+  editing: null,
   pendingMove: null,
 };
 
@@ -47,6 +48,7 @@ function openEvent(event) {
 function openEditorFor(event, defaults = {}) {
   // The pending reschedule confirmation belongs to the form being opened, not to the last one.
   state.pendingMove = null;
+  state.editing = event;
   openEditor(event, defaults);
 }
 
@@ -172,11 +174,13 @@ function render() {
 }
 
 async function load({ append = false } = {}) {
+  // A non-append load is a fresh list: its page offset starts over.
+  if (!append) state.agendaOffset = 0;
   const params = new URLSearchParams({ limit: "200" });
+  if (state.view === "agenda") params.set("offset", String(state.agendaOffset));
   if (state.view === "agenda" && state.query) {
     // A search is not bound to the visible range: it pages through every match.
     params.set("q", state.query);
-    params.set("offset", String(state.agendaOffset));
   } else {
     const { start, end } = visibleRange(state.view, state.anchor);
     params.set("start", start.toISOString());
@@ -205,51 +209,70 @@ function setView(view) {
   load();
 }
 
+function timeChanged(payload) {
+  if (state.editing === null) return false;
+  return (
+    new Date(payload.start_at).getTime() !== new Date(state.editing.start_at).getTime() ||
+    new Date(payload.end_at).getTime() !== new Date(state.editing.end_at).getTime()
+  );
+}
+
+async function move(id, payload) {
+  await request(`api/v1/events/${id}/reschedule`, {
+    method: "POST",
+    body: JSON.stringify({
+      new_start_at: payload.start_at,
+      new_end_at: payload.end_at,
+      confirmed_consequences: true,
+    }),
+  });
+}
+
 async function save(event) {
   event.preventDefault();
   const payload = editorPayload();
   const id = byId("event-id").value;
+  const changed = timeChanged(payload);
+  let requiresConfirmation = false;
   try {
-    if (!id) {
-      await request("api/v1/events", { method: "POST", body: JSON.stringify(payload) });
-    } else if (state.pendingMove) {
-      await request(`api/v1/events/${id}/reschedule`, {
-        method: "POST",
-        body: JSON.stringify({
-          new_start_at: payload.start_at,
-          new_end_at: payload.end_at,
-          confirmed_consequences: true,
-        }),
-      });
-      const { start_at: _start, end_at: _end, ...fields } = payload;
-      await request(`api/v1/events/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(fields),
-      });
-    } else {
+    let step = nextSaveStep({
+      isNew: !id,
+      pendingMove: state.pendingMove,
+      timeChanged: changed,
+      requiresConfirmation: false,
+    });
+    if (step === "preview") {
       const preview = await request(`api/v1/events/${id}/reschedule/preview`, {
         method: "POST",
         body: JSON.stringify({ new_start_at: payload.start_at, new_end_at: payload.end_at }),
       });
-      if (preview.requires_confirmation) {
+      requiresConfirmation = preview.requires_confirmation;
+      step = nextSaveStep({
+        isNew: false,
+        pendingMove: state.pendingMove,
+        timeChanged: changed,
+        requiresConfirmation,
+      });
+      if (step === "preview") {
         state.pendingMove = true;
         byId("consequences").hidden = false;
         const list = byId("consequence-list");
         list.replaceChildren();
-        for (const line of preview.consequences) {
-          list.append(element("li", { text: line }));
-        }
+        for (const line of preview.consequences) list.append(element("li", { text: line }));
         for (const conflict of preview.conflicts) {
           list.append(element("li", { text: `Conflict: ${conflict.title}` }));
         }
         setStatus("Confirm the consequences before saving.");
         return;
       }
-      const { start_at: _movedStart, end_at: _movedEnd, ...fields } = payload;
-      await request(`api/v1/events/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(fields),
-      });
+    }
+    if (step === "create") {
+      await request("api/v1/events", { method: "POST", body: JSON.stringify(payload) });
+    } else {
+      // The reschedule endpoint is the only write that moves an event.
+      if (step === "confirm" || step === "move") await move(id, payload);
+      const { start_at: _start, end_at: _end, ...fields } = payload;
+      await request(`api/v1/events/${id}`, { method: "PATCH", body: JSON.stringify(fields) });
     }
     closeEditor();
     setStatus("Saved.");
@@ -325,6 +348,15 @@ byId("new-event").addEventListener("click", () => openEditorFor(null));
 byId("close-editor").addEventListener("click", () => byId("editor").close());
 byId("cancel-event").addEventListener("click", cancelEvent);
 byId("event-form").addEventListener("submit", save);
+for (const id of ["start_at", "end_at"]) {
+  byId(id).addEventListener("input", () => {
+    // A shown consequence belongs to the times it was previewed for.
+    state.pendingMove = null;
+    byId("consequences").hidden = true;
+    byId("consequence-list").replaceChildren();
+  });
+}
+byId("confirm-reschedule").addEventListener("click", () => byId("event-form").requestSubmit());
 byId("import-form").addEventListener("submit", importFile);
 
 load();

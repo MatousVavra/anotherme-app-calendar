@@ -112,6 +112,16 @@ export function groupByDay(events) {
   return groups;
 }
 
+export function nextSaveStep({ isNew, pendingMove, timeChanged, requiresConfirmation }) {
+  // The one place that decides which write a Save performs. A move is never dropped, and it is
+  // never sent before its consequences were shown and confirmed.
+  if (isNew) return "create";
+  if (pendingMove) return "confirm";
+  if (timeChanged && requiresConfirmation) return "preview";
+  if (timeChanged) return "move";
+  return "patch";
+}
+
 function pad(value) {
   return String(value).padStart(2, "0");
 }
