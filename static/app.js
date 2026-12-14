@@ -2,12 +2,15 @@
 "use strict";
 
 import { request } from "./api.js";
+import { addDays, formatRangeTitle, formatTime, monthMatrix, startOfDay, visibleRange } from "./model.js";
+import { renderMonth } from "./views.js";
 
 const state = {
   view: "week",
   anchor: new Date(),
   query: "",
   events: [],
+  total: 0,
   pendingMove: null,
 };
 
@@ -28,43 +31,6 @@ function setStatus(message) {
   byId("status").textContent = message || "";
 }
 
-function startOfDay(value) {
-  const day = new Date(value);
-  day.setHours(0, 0, 0, 0);
-  return day;
-}
-
-function addDays(value, days) {
-  const copy = new Date(value);
-  copy.setDate(copy.getDate() + days);
-  return copy;
-}
-
-function startOfWeek(value) {
-  const day = startOfDay(value);
-  const weekday = (day.getDay() + 6) % 7;
-  return addDays(day, -weekday);
-}
-
-function visibleRange() {
-  const anchor = startOfDay(state.anchor);
-  if (state.view === "day") return [anchor, addDays(anchor, 1)];
-  if (state.view === "week") {
-    const start = startOfWeek(anchor);
-    return [start, addDays(start, 7)];
-  }
-  if (state.view === "month") {
-    const start = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    return [start, new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1)];
-  }
-  return [anchor, addDays(anchor, 30)];
-}
-
-function formatTime(value, allDay) {
-  if (allDay) return "All day";
-  return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 function eventButton(event) {
   // No aria-label: the visible text is the accessible name (axe label-content-name-mismatch).
   const button = element("button", {
@@ -83,13 +49,32 @@ function eventButton(event) {
   return button;
 }
 
-function render() {
-  const container = byId("view");
-  container.replaceChildren();
-  if (state.events.length === 0) {
-    container.append(element("p", { class: "empty", text: "Nothing here yet." }));
-    return;
-  }
+function openEvent(event) {
+  // The detail panel arrives with the editor split; until then a click edits the event.
+  openEditor(event);
+}
+
+function renderLoading() {
+  byId("view").replaceChildren(element("p", { class: "empty", text: "Loading…" }));
+}
+
+function renderError(message) {
+  const retry = element("button", { type: "button", class: "button button--quiet", text: "Try again" });
+  retry.addEventListener("click", () => load());
+  byId("view").replaceChildren(
+    element("div", { class: "callout callout--error" }, [element("p", { text: message }), retry]),
+  );
+}
+
+function renderEmpty() {
+  const create = element("button", { type: "button", class: "button button--primary", text: "New event" });
+  create.addEventListener("click", () => openEditor(null));
+  byId("view").replaceChildren(
+    element("div", { class: "empty" }, [element("p", { text: "Nothing here yet." }), create]),
+  );
+}
+
+function renderList(container) {
   const groups = new Map();
   for (const event of state.events) {
     const key = startOfDay(event.start_at).toDateString();
@@ -104,21 +89,52 @@ function render() {
   }
 }
 
+function render() {
+  const container = byId("view");
+  byId("period-title").textContent = formatRangeTitle(state.view, state.anchor);
+  container.replaceChildren();
+  if (state.view === "month") {
+    renderMonth(container, {
+      days: monthMatrix(state.anchor),
+      events: state.events,
+      today: new Date(),
+      onOpenEvent: openEvent,
+      onOpenDay: (day) => {
+        state.anchor = day;
+        setView("day");
+      },
+      onMore: (day) => {
+        state.anchor = day;
+        setView("day");
+      },
+    });
+    return;
+  }
+  if (state.events.length === 0) {
+    renderEmpty();
+    return;
+  }
+  renderList(container);
+}
+
 async function load() {
-  const [start, end] = visibleRange();
+  const { start, end } = visibleRange(state.view, state.anchor);
   const params = new URLSearchParams({
     start: start.toISOString(),
     end: end.toISOString(),
     limit: "200",
   });
   if (state.query) params.set("q", state.query);
+  renderLoading();
   try {
     const body = await request(`api/v1/events?${params}`);
     state.events = body.items;
+    state.total = body.total;
     setStatus(`${body.total} event(s)`);
     render();
   } catch (error) {
-    setStatus(error.message);
+    setStatus("");
+    renderError(error.message);
   }
 }
 
