@@ -17,6 +17,7 @@ const state = {
   agendaOffset: 0,
   editing: null,
   pendingMove: null,
+  previousView: null,
 };
 
 function setStatus(message) {
@@ -153,6 +154,7 @@ function render() {
       events: state.events,
       total: state.total,
       includeCancelled: state.includeCancelled,
+      query: state.query,
       onOpenEvent: openEvent,
       onToggleCancelled: (checked) => {
         state.includeCancelled = checked;
@@ -163,6 +165,7 @@ function render() {
         state.agendaOffset += 200;
         load({ append: true });
       },
+      onClearSearch: clearSearch,
     });
     return;
   }
@@ -234,6 +237,7 @@ async function save(event) {
   const id = byId("event-id").value;
   const changed = timeChanged(payload);
   let requiresConfirmation = false;
+  byId("editor-status").textContent = "";
   try {
     let step = nextSaveStep({
       isNew: !id,
@@ -274,24 +278,27 @@ async function save(event) {
       const { start_at: _start, end_at: _end, ...fields } = payload;
       await request(`api/v1/events/${id}`, { method: "PATCH", body: JSON.stringify(fields) });
     }
-    closeEditor();
+    closeEditor(true);
     setStatus("Saved.");
     await load();
   } catch (error) {
-    setStatus(error.message);
+    // Keep the editor open with the reason next to the form, not only in the page status.
+    byId("editor-status").textContent = error.message;
   }
 }
 
 async function cancelEvent() {
   const id = byId("event-id").value;
   if (!id) return;
+  if (!window.confirm(`Cancel "${byId("title").value}"? It stays in history.`)) return;
   try {
     await request(`api/v1/events/${id}`, { method: "DELETE" });
-    closeEditor();
+    closeEditor(true);
     setStatus("Event cancelled (kept in history).");
     await load();
   } catch (error) {
-    setStatus(error.message);
+    // The editor stays open: the reason belongs next to the form.
+    byId("editor-status").textContent = error.message;
   }
 }
 
@@ -314,14 +321,39 @@ async function importFile(event) {
   }
 }
 
+function syncSearchClear() {
+  byId("search-clear").hidden = !byId("search").value;
+}
+
+function clearSearch() {
+  byId("search").value = "";
+  state.query = "";
+  syncSearchClear();
+  const back = state.view === "agenda" ? state.previousView : null;
+  state.previousView = null;
+  if (back) setView(back);
+  else load();
+}
+
+byId("search").addEventListener("input", syncSearchClear);
+byId("search-clear").addEventListener("click", clearSearch);
 byId("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  state.query = byId("search").value;
+  // Remember where the search started: Agenda is a detour, not a destination.
+  if (state.view !== "agenda") state.previousView = state.view;
+  state.query = byId("search").value.trim();
   // The agenda carries results across all dates; setView resets the page offset.
   setView("agenda");
 });
 for (const button of document.querySelectorAll("[data-view]")) {
-  button.addEventListener("click", () => setView(button.dataset.view));
+  button.addEventListener("click", () => {
+    // Choosing a view ends the search instead of leaving an invisible filter behind.
+    state.query = "";
+    byId("search").value = "";
+    syncSearchClear();
+    state.previousView = null;
+    setView(button.dataset.view);
+  });
 }
 byId("previous").addEventListener("click", () => {
   if (state.view === "month") {
@@ -345,7 +377,6 @@ byId("today").addEventListener("click", () => {
   load();
 });
 byId("new-event").addEventListener("click", () => openEditorFor(null));
-byId("close-editor").addEventListener("click", () => byId("editor").close());
 byId("cancel-event").addEventListener("click", cancelEvent);
 byId("event-form").addEventListener("submit", save);
 for (const id of ["start_at", "end_at"]) {
@@ -359,4 +390,6 @@ for (const id of ["start_at", "end_at"]) {
 byId("confirm-reschedule").addEventListener("click", () => byId("event-form").requestSubmit());
 byId("import-form").addEventListener("submit", importFile);
 
+// A browser-restored query fills #search before this script runs; sync its clear control.
+syncSearchClear();
 load();

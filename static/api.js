@@ -40,9 +40,11 @@ export async function request(path, options = {}) {
     const message =
       typeof detail === "string"
         ? detail
-        : detail && detail.message
-          ? detail.message
-          : `Request failed (${response.status})`;
+        : Array.isArray(detail) && detail.length
+          ? detail.map((item) => item.msg).filter(Boolean).join("; ") || `Request failed (${response.status})`
+          : detail && detail.message
+            ? detail.message
+            : `Request failed (${response.status})`;
     const consequences = detail && detail.consequences ? detail.consequences : [];
     throw Object.assign(new Error(message), { consequences, status: response.status });
   }

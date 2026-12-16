@@ -15,6 +15,20 @@ function isoFromInput(value) {
   return value ? new Date(value).toISOString() : "";
 }
 
+// The form as it was filled: closing an untouched editor is not a "discard".
+let baseline = null;
+
+function isDirty() {
+  return baseline !== null && JSON.stringify(editorPayload()) !== baseline;
+}
+
+function toggleAllDay() {
+  const allDay = byId("all_day").checked;
+  // Disabled inputs keep their values (switching back is lossless) but stop being
+  // required datetime values that the browser would refuse to submit.
+  for (const id of ["start_at", "end_at"]) byId(id).disabled = allDay;
+}
+
 function windowRow(start = "", end = "") {
   const startInput = element("input", { type: "datetime-local", "aria-label": "Window start" });
   startInput.value = start;
@@ -42,8 +56,8 @@ export function fillEditor(event, defaults = {}) {
     location: event ? event.location : "",
     start_at: localInputValue(start),
     end_at: localInputValue(end),
-    timezone: event ? event.timezone : "UTC",
-    status: event ? event.status : "confirmed",
+    timezone: event ? event.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone,
+    "event-status": event ? event.status : "confirmed",
     importance: event ? String(event.importance) : "3",
     timing: event ? event.timing : "fixed",
     hard_deadline_at: localInputValue(event ? event.hard_deadline_at : ""),
@@ -59,9 +73,12 @@ export function fillEditor(event, defaults = {}) {
   for (const [id, value] of Object.entries(fields)) byId(id).value = value;
   byId("reschedulable").checked = event ? event.reschedulable : true;
   byId("all_day").checked = event ? event.all_day : false;
+  toggleAllDay();
   byId("cancel-event").hidden = !event;
+  for (const details of byId("editor").querySelectorAll("details")) details.open = false;
   byId("consequences").hidden = true;
   byId("consequence-list").replaceChildren();
+  byId("editor-status").textContent = "";
   byId("window-list").replaceChildren();
   for (const window of event?.scheduling_windows ?? []) {
     byId("window-list").append(
@@ -69,6 +86,7 @@ export function fillEditor(event, defaults = {}) {
     );
   }
   toggleWindows();
+  baseline = JSON.stringify(editorPayload());
 }
 
 export function openEditor(event, defaults = {}) {
@@ -83,7 +101,9 @@ export function openEditorAt(day, minutes) {
   openEditor(null, { start: start.toISOString(), end: new Date(start.getTime() + 60000 * 60).toISOString() });
 }
 
-export function closeEditor() {
+export function closeEditor(force = false) {
+  if (!force && isDirty() && !window.confirm("Discard unsaved changes?")) return;
+  baseline = null;
   byId("editor").close();
 }
 
@@ -119,7 +139,7 @@ export function editorPayload() {
     end_at: isoFromInput(byId("end_at").value),
     all_day: byId("all_day").checked,
     timezone: byId("timezone").value || "UTC",
-    status: byId("status").value,
+    status: byId("event-status").value,
     reminders,
     importance: Number(byId("importance").value || 3),
     hard_deadline_at: byId("hard_deadline_at").value
@@ -199,3 +219,10 @@ export function showDetail(event, { onEdit, onCancel, onClose }) {
 // The editor's own controls. Module scripts run after parsing, so the shell exists here.
 byId("add-window").addEventListener("click", () => byId("window-list").append(windowRow()));
 byId("timing").addEventListener("change", toggleWindows);
+byId("all_day").addEventListener("change", toggleAllDay);
+byId("close-editor").addEventListener("click", () => closeEditor());
+byId("editor").addEventListener("cancel", (event) => {
+  // Escape would close the dialog and silently drop edits; ask first.
+  event.preventDefault();
+  closeEditor();
+});

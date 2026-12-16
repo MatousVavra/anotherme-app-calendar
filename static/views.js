@@ -152,6 +152,7 @@ export function renderWeek(container, { days, events, now, selected, onOpenEvent
     const slot = element("button", {
       type: "button",
       class: "week__slot",
+      title: "Click to create an event",
       "aria-label": `Create an event on ${day.toDateString()}`,
     });
     slot.addEventListener("click", (click) => {
@@ -180,7 +181,17 @@ export function renderWeek(container, { days, events, now, selected, onOpenEvent
   scroll.scrollTop = 7 * HOUR_HEIGHT;
 }
 
-export function renderAgenda(container, { events, total, includeCancelled, onOpenEvent, onToggleCancelled, onShowMore }) {
+export function renderAgenda(container, { events, total, includeCancelled, query = "", onOpenEvent, onToggleCancelled, onShowMore, onClearSearch }) {
+  if (query) {
+    const banner = element("div", { class: "agenda__search" });
+    const back = element("button", { type: "button", class: "button button--quiet", text: "Back" });
+    back.addEventListener("click", onClearSearch);
+    banner.append(
+      element("span", { class: "agenda__search-query", text: `Search: ${query}` }),
+      back,
+    );
+    container.append(banner);
+  }
   const tools = element("div", { class: "agenda__tools" });
   const check = element("input", { type: "checkbox", id: "show-cancelled" });
   check.checked = includeCancelled;

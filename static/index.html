@@ -24,6 +24,7 @@
       <form id="search-form" role="search" class="search">
         <label for="search" class="visually-hidden">Search</label>
         <input id="search" name="q" type="search" placeholder="Search" autocomplete="off" />
+        <button type="button" id="search-clear" class="button button--quiet search__clear" aria-label="Clear search" hidden>&times;</button>
         <button type="submit" class="button button--quiet">Search</button>
       </form>
       <button type="button" id="new-event" class="button button--primary">New event</button>
@@ -31,7 +32,7 @@
 
     <main>
       <p id="status" role="status" class="status"></p>
-      <section id="view" class="view" aria-label="Events" aria-live="polite"></section>
+      <section id="view" class="view" aria-label="Events"></section>
       <aside id="detail" class="detail" aria-labelledby="detail-title" hidden></aside>
     </main>
 
@@ -66,17 +67,13 @@
           </div>
 
           <div class="row">
-            <div>
-              <label for="timezone">Time zone</label>
-              <input id="timezone" name="timezone" value="UTC" />
-            </div>
             <div class="field--check">
               <input id="all_day" type="checkbox" />
               <label for="all_day">All day</label>
             </div>
             <div>
-              <label for="status">Status</label>
-              <select id="status" name="status">
+              <label for="event-status">Status</label>
+              <select id="event-status" name="status">
                 <option value="confirmed">Confirmed</option>
                 <option value="tentative">Tentative</option>
                 <option value="cancelled">Cancelled</option>
@@ -85,88 +82,101 @@
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>Priority</legend>
+        <details class="more-options">
+          <summary>More options</summary>
+
           <div class="row">
             <div>
-              <label for="importance">Importance (1-5)</label>
-              <input id="importance" name="importance" type="number" min="1" max="5" value="3" />
-            </div>
-            <div>
-              <label for="timing">Timing</label>
-              <select id="timing" name="timing">
-                <option value="fixed">Fixed</option>
-                <option value="limited">Limited</option>
-                <option value="flexible">Flexible</option>
-              </select>
-            </div>
-            <div>
-              <label for="hard_deadline_at">Hard deadline</label>
-              <input id="hard_deadline_at" name="hard_deadline_at" type="datetime-local" />
-            </div>
-            <div class="field--check">
-              <input id="reschedulable" name="reschedulable" type="checkbox" checked />
-              <label for="reschedulable">Reschedulable</label>
+              <label for="timezone">Time zone</label>
+              <input id="timezone" name="timezone" />
             </div>
           </div>
 
-          <fieldset id="scheduling-windows" hidden>
-            <legend>Scheduling windows</legend>
-            <ul id="window-list" class="window-list"></ul>
-            <button type="button" id="add-window" class="button button--quiet">Add window</button>
+          <fieldset>
+            <legend>Priority</legend>
+            <div class="row">
+              <div>
+                <label for="importance">Importance (1-5)</label>
+                <input id="importance" name="importance" type="number" min="1" max="5" value="3" />
+              </div>
+              <div>
+                <label for="timing">Timing</label>
+                <select id="timing" name="timing">
+                  <option value="fixed">Fixed</option>
+                  <option value="limited">Limited</option>
+                  <option value="flexible">Flexible</option>
+                </select>
+              </div>
+              <div>
+                <label for="hard_deadline_at">Hard deadline</label>
+                <input id="hard_deadline_at" name="hard_deadline_at" type="datetime-local" />
+              </div>
+              <div class="field--check">
+                <input id="reschedulable" name="reschedulable" type="checkbox" checked />
+                <label for="reschedulable">Reschedulable</label>
+              </div>
+            </div>
+
+            <fieldset id="scheduling-windows" hidden>
+              <legend>Scheduling windows</legend>
+              <ul id="window-list" class="window-list"></ul>
+              <button type="button" id="add-window" class="button button--quiet">Add window</button>
+            </fieldset>
           </fieldset>
-        </fieldset>
 
-        <fieldset>
-          <legend>Recurrence</legend>
-          <div class="row">
-            <div>
-              <label for="rrule">Repeat (RRULE)</label>
-              <input id="rrule" name="rrule" placeholder="FREQ=WEEKLY;COUNT=10" />
+          <fieldset>
+            <legend>Recurrence</legend>
+            <div class="row">
+              <div>
+                <label for="rrule">Repeat (RRULE)</label>
+                <input id="rrule" name="rrule" placeholder="FREQ=WEEKLY;COUNT=10" />
+              </div>
+              <div>
+                <label for="reminders">Reminders (minutes)</label>
+                <input id="reminders" name="reminders" placeholder="10, 60" />
+              </div>
             </div>
-            <div>
-              <label for="reminders">Reminders (minutes)</label>
-              <input id="reminders" name="reminders" placeholder="10, 60" />
-            </div>
-          </div>
 
-          <label for="scheduling_notes">Scheduling notes</label>
-          <input id="scheduling_notes" name="scheduling_notes" />
-        </fieldset>
+            <label for="scheduling_notes">Scheduling notes</label>
+            <input id="scheduling_notes" name="scheduling_notes" />
+          </fieldset>
 
-        <fieldset>
-          <legend>Provenance</legend>
-          <div class="row">
-            <div>
-              <label for="source_app">App id</label>
-              <input id="source_app" placeholder="io.anotherme.diary" />
+          <fieldset>
+            <legend>Provenance</legend>
+            <div class="row">
+              <div>
+                <label for="source_app">App id</label>
+                <input id="source_app" placeholder="io.anotherme.diary" />
+              </div>
+              <div>
+                <label for="source_record">Record id</label>
+                <input id="source_record" />
+              </div>
+              <div>
+                <label for="source_label">Label</label>
+                <input id="source_label" />
+              </div>
             </div>
-            <div>
-              <label for="source_record">Record id</label>
-              <input id="source_record" />
+            <div class="row">
+              <div>
+                <label for="person_name">Person</label>
+                <input id="person_name" />
+              </div>
+              <div>
+                <label for="person_contact">Contact id</label>
+                <input id="person_contact" />
+              </div>
             </div>
-            <div>
-              <label for="source_label">Label</label>
-              <input id="source_label" />
-            </div>
-          </div>
-          <div class="row">
-            <div>
-              <label for="person_name">Person</label>
-              <input id="person_name" />
-            </div>
-            <div>
-              <label for="person_contact">Contact id</label>
-              <input id="person_contact" />
-            </div>
-          </div>
-        </fieldset>
+          </fieldset>
+        </details>
 
         <section id="consequences" class="callout callout--warn" hidden aria-live="assertive">
           <h3>This move has consequences</h3>
           <ul id="consequence-list"></ul>
           <button type="button" id="confirm-reschedule" class="button button--quiet">Move anyway</button>
         </section>
+
+        <p id="editor-status" class="editor__status" role="alert"></p>
 
         <menu class="actions">
           <button type="submit" class="button button--primary">Save</button>

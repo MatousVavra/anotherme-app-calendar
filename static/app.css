@@ -111,6 +111,7 @@ p { margin: 0; }
   margin-left: auto;
 }
 .search input { width: 12rem; }
+.search__clear { min-width: 2.25rem; padding-inline: 0.5rem; }
 
 /* -- controls ----------------------------------------------------------------- */
 
@@ -169,11 +170,8 @@ input[type="checkbox"] { width: auto; min-height: auto; accent-color: var(--ink)
 input[type="file"] { border: 0; padding-left: 0; }
 input::placeholder, textarea::placeholder { color: var(--faint); }
 
-/* Event geometry is set by the layout math, not the global touch target. */
-.week-event,
-.event-chip,
-.month-day__number,
-.month-day__more { min-height: 0; }
+/* Event geometry in the week grid is set by the layout math, not the touch target. */
+.week-event { min-height: 0; }
 
 @media (pointer: coarse) {
   .button, button, input, select, textarea { min-height: 44px; }
@@ -253,7 +251,7 @@ main { padding: 1rem 0; }
   white-space: nowrap;
 }
 .event-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.event.status-cancelled { border-left-style: dotted; opacity: 0.6; }
+.event.status-cancelled { border-left-style: dotted; color: var(--faint); }
 .event.status-cancelled .event-title { text-decoration: line-through; }
 
 /* -- month --------------------------------------------------------------------- */
@@ -285,8 +283,9 @@ main { padding: 1rem 0; }
 .month-day--outside { color: var(--faint); }
 .month-day__number {
   display: inline-block;
-  min-width: 1.6rem;
-  padding: 0.05rem 0.2rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.35rem;
   border: 0;
   background: transparent;
   font-family: var(--font-mono);
@@ -299,7 +298,8 @@ main { padding: 1rem 0; }
 .event-chip {
   display: block;
   width: 100%;
-  padding: 0 0.15rem;
+  min-height: 1.5rem;
+  padding: 0.15rem 0.25rem;
   border: 0;
   background: transparent;
   font-size: 0.75rem;
@@ -311,9 +311,12 @@ main { padding: 1rem 0; }
 }
 .event-chip:hover { color: var(--ink); }
 .event-chip--allday { background: var(--ink); color: var(--bg); }
-.event-chip--cancelled { text-decoration: line-through; opacity: 0.6; }
+.event-chip--allday:hover { color: var(--bg); }
+.event-chip--cancelled { text-decoration: line-through; }
+.event-chip--cancelled:not(.event-chip--allday) { color: var(--faint); }
 .month-day__more {
-  padding: 0 0.15rem;
+  min-height: 1.5rem;
+  padding: 0.15rem 0.25rem;
   border: 0;
   background: transparent;
   font-family: var(--font-mono);
@@ -384,6 +387,7 @@ main { padding: 1rem 0; }
   border: 0;
   background: transparent;
 }
+.week__slot:hover { background: rgb(255 255 255 / 0.05); }
 .week-event {
   position: absolute;
   padding: 1px 0.25rem;
@@ -396,7 +400,8 @@ main { padding: 1rem 0; }
   overflow: hidden;
 }
 .week-event--allday { background: var(--ink); color: var(--bg); border-left-color: var(--ink); }
-.week-event--cancelled { text-decoration: line-through; opacity: 0.6; }
+.week-event--cancelled { text-decoration: line-through; }
+.week-event--cancelled:not(.week-event--allday) { color: var(--faint); }
 .week-event b { display: block; font-family: var(--font-mono); font-weight: 500; font-size: 0.625rem; color: var(--muted); }
 .week__now {
   position: absolute;
@@ -440,8 +445,22 @@ main { padding: 1rem 0; }
 .agenda__time { font-family: var(--font-mono); font-size: var(--micro); color: var(--muted); white-space: nowrap; }
 .agenda__title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agenda__meta { font-family: var(--font-mono); font-size: var(--micro); color: var(--faint); white-space: nowrap; }
-.agenda__row--cancelled .agenda__title { text-decoration: line-through; opacity: 0.6; }
+.agenda__row--cancelled .agenda__title { text-decoration: line-through; color: var(--faint); }
 .agenda__tools { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; padding: 0.5rem 0; }
+.agenda__search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: var(--micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.agenda__search-query { overflow-wrap: anywhere; }
 
 /* -- detail ---------------------------------------------------------------------- */
 
@@ -485,6 +504,24 @@ dialog form { padding: 1rem; overflow-y: auto; max-height: 85vh; }
   align-items: center;
   margin-bottom: 0.75rem;
 }
+.more-options { margin: 0 0 1rem; }
+.more-options > summary {
+  padding: 0.5rem 0;
+  font-family: var(--font-mono);
+  font-size: var(--micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+}
+.more-options > summary:hover { color: var(--ink); }
+.editor__status {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 2px solid var(--ink);
+  background: var(--surface-2);
+}
+.editor__status:empty { display: none; }
 fieldset {
   margin: 0 0 1rem;
   padding: 0.75rem 0 0;
@@ -554,7 +591,7 @@ a:hover { color: var(--muted); }
   .search { margin-left: 0; width: 100%; }
   .search input { width: auto; flex: 1; }
   .period__title { width: 100%; margin: 0.25rem 0 0; }
-  .month-day { min-height: 4.5rem; }
+  .month-day { min-height: 5.5rem; }
   .event-chip { font-size: 0.6875rem; }
   .week__scroll { max-height: calc(100vh - 18rem); }
   .detail {
@@ -580,4 +617,11 @@ a:hover { color: var(--muted); }
   .week__allday-cell:not(.week__allday-cell--selected),
   .week__day:not(.week__day--selected) { display: none; }
   .week__head, .week__allday, .week__grid { --columns: 1; }
+}
+
+/* Touch keeps the month grid's compact density but not its small targets. These class
+   selectors must come after the base month rules to outrank their fine-pointer sizes. */
+@media (pointer: coarse) {
+  .month-day__number { min-width: 2.75rem; min-height: 2.75rem; }
+  .event-chip, .month-day__more { min-height: 2.75rem; }
 }
