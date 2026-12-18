@@ -18,6 +18,7 @@ const state = {
   editing: null,
   pendingMove: null,
   previousView: null,
+  motion: "in",
 };
 
 function setStatus(message) {
@@ -108,6 +109,15 @@ function renderList(container) {
 function render() {
   const container = byId("view");
   byId("period-title").textContent = formatRangeTitle(state.view, state.anchor);
+  container.dataset.motion = state.motion;
+  state.motion = "in";
+  const range = visibleRange(state.view, state.anchor);
+  const now = new Date();
+  const viewingToday = now.getTime() >= range.start.getTime() && now.getTime() < range.end.getTime();
+  const todayButton = byId("today");
+  todayButton.classList.toggle("is-current", viewingToday);
+  if (viewingToday) todayButton.setAttribute("aria-current", "date");
+  else todayButton.removeAttribute("aria-current");
   container.replaceChildren();
   if (state.view === "month") {
     renderMonth(container, {
@@ -116,10 +126,12 @@ function render() {
       today: new Date(),
       onOpenEvent: openEvent,
       onOpenDay: (day) => {
+        state.motion = "next";
         state.anchor = day;
         setView("day");
       },
       onMore: (day) => {
+        state.motion = "next";
         state.anchor = day;
         setView("day");
       },
@@ -139,6 +151,7 @@ function render() {
       onOpenEvent: openEvent,
       onCreateAt: createAt,
       onSelectDay: (day) => {
+        state.motion = day.getTime() > state.anchor.getTime() ? "next" : "prev";
         state.anchor = day;
         render();
       },
@@ -198,6 +211,7 @@ async function load({ append = false } = {}) {
     setStatus(`${body.total} event(s)`);
     render();
   } catch (error) {
+    state.motion = "in";
     setStatus("");
     renderError(error.message);
   }
@@ -331,6 +345,7 @@ function clearSearch() {
   syncSearchClear();
   const back = state.view === "agenda" ? state.previousView : null;
   state.previousView = null;
+  state.motion = "in";
   if (back) setView(back);
   else load();
 }
@@ -342,6 +357,7 @@ byId("search-form").addEventListener("submit", (event) => {
   // Remember where the search started: Agenda is a detour, not a destination.
   if (state.view !== "agenda") state.previousView = state.view;
   state.query = byId("search").value.trim();
+  state.motion = "in";
   // The agenda carries results across all dates; setView resets the page offset.
   setView("agenda");
 });
@@ -352,10 +368,12 @@ for (const button of document.querySelectorAll("[data-view]")) {
     byId("search").value = "";
     syncSearchClear();
     state.previousView = null;
+    state.motion = "in";
     setView(button.dataset.view);
   });
 }
 byId("previous").addEventListener("click", () => {
+  state.motion = "prev";
   if (state.view === "month") {
     // A month is not 31 days: move to the first of the neighbouring month.
     state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() - 1, 1);
@@ -365,6 +383,7 @@ byId("previous").addEventListener("click", () => {
   load();
 });
 byId("next").addEventListener("click", () => {
+  state.motion = "next";
   if (state.view === "month") {
     state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + 1, 1);
   } else {
@@ -373,6 +392,7 @@ byId("next").addEventListener("click", () => {
   load();
 });
 byId("today").addEventListener("click", () => {
+  state.motion = "in";
   state.anchor = new Date();
   load();
 });
