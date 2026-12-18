@@ -1,6 +1,6 @@
 {
   "id": "io.anotherme.calendar",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "title": "Calendar",
   "description": "A primary personal calendar with importance, deadlines, timing constraints, recurrence and full-fidelity import/export. Google Calendar is an optional projection, never the internal schema.",
   "source_repository": "https://github.com/MatousVavra/anotherme-app-calendar",
